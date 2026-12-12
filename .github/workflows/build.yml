@@ -61,7 +61,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
-              <queries><intent><action android:name="android.speech.RecognitionService" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent></queries>
+              <queries><intent><action android:name="android.speech.RecognitionService" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>
               <application
                   android:label="MAYA"
                   android:icon="@drawable/ic_launcher"
@@ -466,13 +466,57 @@ jobs:
 
               /** वेब-ऐप से बुलाया जाता है: फ़ाइल को Downloads में सेव करता है। */
               private class Bridge {
+                  /** चरण 3: दूसरे ऐप की सूची (सिर्फ़ नाम और पैकेज) */
+                  @JavascriptInterface
+                  public String appList() {
+                      try {
+                          Intent q = new Intent(Intent.ACTION_MAIN);
+                          q.addCategory(Intent.CATEGORY_LAUNCHER);
+                          java.util.List<android.content.pm.ResolveInfo> l = getPackageManager().queryIntentActivities(q, 0);
+                          java.util.ArrayList<String[]> r = new java.util.ArrayList<>();
+                          for (android.content.pm.ResolveInfo ri : l) {
+                              String p = ri.activityInfo.packageName;
+                              if (p.equals(getPackageName())) continue;
+                              r.add(new String[]{String.valueOf(ri.loadLabel(getPackageManager())), p});
+                          }
+                          java.util.Collections.sort(r, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+                          org.json.JSONArray ja = new org.json.JSONArray();
+                          for (String[] s : r) { org.json.JSONObject o = new org.json.JSONObject(); o.put("n", s[0]); o.put("p", s[1]); ja.put(o); }
+                          return ja.toString();
+                      } catch (Exception e) { return "[]"; }
+                  }
+                  /** चरण 3: ऐप खोलना (सिर्फ़ खोलता है; कुछ दबाता या लिखता नहीं) */
+                  @JavascriptInterface
+                  public boolean openApp(String pkg) {
+                      try {
+                          Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                          if (i == null) return false;
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(i);
+                          return true;
+                      } catch (Exception e) { return false; }
+                  }
+                  /** चरण 3: सिर्फ़ http/https वेबसाइट Chrome में खोलना */
+                  @JavascriptInterface
+                  public boolean openUrl(String url) {
+                      try {
+                          if (url == null) return false;
+                          String u = url.trim();
+                          if (!(u.startsWith("https://") || u.startsWith("http://"))) return false;
+                          Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          try { i.setPackage("com.android.chrome"); startActivity(i); }
+                          catch (Exception e1) { i.setPackage(null); startActivity(i); }
+                          return true;
+                      } catch (Exception e) { return false; }
+                  }
                   /** परमिशन डैशबोर्ड: असली स्थिति JSON में */
                   @JavascriptInterface
                   public String permStatus() {
                       boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
                       boolean sp = false;
                       try { sp = SpeechRecognizer.isRecognitionAvailable(MainActivity.this); } catch (Exception e) {}
-                      return "{\"mic\":" + mic + ",\"speech\":" + sp + "}";
+                      return "{\"mic\":" + mic + ",\"speech\":" + sp + ",\"open\":true}";
                   }
                   @JavascriptInterface
                   public void askMic() {
